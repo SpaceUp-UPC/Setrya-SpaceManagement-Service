@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"embed"
 	"log"
 	"net/http"
 	"os"
@@ -10,14 +9,12 @@ import (
 
 	_ "github.com/go-sql-driver/mysql"
 
+	apidocs "github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/api"
 	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/application"
 	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/infrastructure/iam"
 	mysqlrepo "github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/infrastructure/mysql"
 	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/interfaces/rest"
 )
-
-//go:embed api/openapi.yaml
-var apiFiles embed.FS
 
 func main() {
 	dsn := os.Getenv("MYSQL_DSN")
@@ -61,7 +58,7 @@ func main() {
 	mux.Handle("/api/v1/implementers/me/installations", installationHandler)
 	mux.HandleFunc("/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
-		data, err := apiFiles.ReadFile("api/openapi.yaml")
+		data, err := apidocs.Files.ReadFile("openapi.yaml")
 		if err != nil {
 			http.Error(w, "OpenAPI document unavailable", http.StatusInternalServerError)
 			return
