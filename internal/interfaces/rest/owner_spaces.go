@@ -3,13 +3,16 @@ package rest
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/application"
+	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/infrastructure/iam"
 )
 
 type OwnerSpacesHandler struct {
 	App application.Service
+	IAM iam.Client
 }
 
 func (h OwnerSpacesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -27,6 +30,15 @@ func (h OwnerSpacesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ownerID = strings.Trim(ownerID, "/")
 	if ownerID == "" || strings.Contains(ownerID, "/") {
 		http.Error(w, "ownerId is required", http.StatusBadRequest)
+		return
+	}
+
+	user, _, ok := authenticateRequest(w, r, h.IAM, "HOME_OWNER")
+	if !ok {
+		return
+	}
+	if ownerID != strconv.FormatInt(user.ID, 10) {
+		http.Error(w, "spaces can only be listed for the authenticated owner", http.StatusForbidden)
 		return
 	}
 

@@ -3,6 +3,8 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/domain"
 )
@@ -26,13 +28,27 @@ type ReviewRepository interface {
 	ReviewsBySpace(context.Context, string) ([]domain.Review, error)
 }
 
+type InstallationRepository interface {
+	CreateInstallationRequest(context.Context, domain.InstallationRequest) error
+	RequestsByClient(context.Context, int64) ([]domain.InstallationRequest, error)
+	RequestsByImplementer(context.Context, int64) ([]domain.InstallationRequest, error)
+	DecideInstallationRequest(context.Context, string, int64, bool, time.Time) (domain.InstallationRequest, error)
+	InstallationsByImplementer(context.Context, int64) ([]domain.Installation, error)
+}
+
 var ErrNotFound = errors.New("space not found")
 var ErrDeviceNotFound = errors.New("linked device not found")
+var ErrInstallationRequestNotFound = errors.New("installation request not found")
+var ErrInstallationRequestAlreadyDecided = errors.New("installation request is no longer pending")
+var ErrInstallationRequestForbidden = errors.New("installation request belongs to another implementer")
+var ErrSpaceNotOwned = errors.New("space does not belong to the authenticated client")
+var ErrSpaceUnavailable = errors.New("space is not available for installation")
 
 type Service struct {
-	Spaces  SpaceRepository
-	DevicesRepo DeviceRepository
-	ReviewsRepo ReviewRepository
+	Spaces         SpaceRepository
+	DevicesRepo    DeviceRepository
+	ReviewsRepo    ReviewRepository
+	Installations InstallationRepository
 }
 
 func (s Service) Create(ctx context.Context, space domain.Space) error {
@@ -112,4 +128,39 @@ func (s Service) Reviews(ctx context.Context, spaceID string) ([]domain.Review, 
 		return nil, err
 	}
 	return s.ReviewsRepo.ReviewsBySpace(ctx, spaceID)
+}
+
+func (s Service) CreateInstallationRequest(ctx context.Context, request domain.InstallationRequest) error {
+	space, err := s.Get(ctx, request.SpaceID)
+	if err != nil {
+		return err
+	}
+	if space.OwnerID != fmt.Sprint(request.ClientID) {
+		return ErrSpaceNotOwned
+	}
+	if space.Status != domain.StatusActive {
+		return ErrSpaceUnavailable
+	}
+	return s.Installations.CreateInstallationRequest(ctx, request)
+}
+
+func (s Service) ClientInstallationRequests(ctx context.Context, clientID int64) ([]domain.InstallationRequest, error) {
+	return s.Installations.RequestsByClient(ctx, clientID)
+}
+
+func (s Service) ImplementerInstallationRequests(ctx context.Context, implementerID int64) ([]domain.InstallationRequest, error) {
+	return s.Installations.RequestsByImplementer(ctx, implementerID)
+}
+
+func (s Service) DecideInstallationRequest(
+	ctx context.Context,
+	requestID string,
+	implementerID int64,
+	accepted bool,
+) (domain.InstallationRequest, error) {
+	return s.Installations.DecideInstallationRequest(ctx, requestID, implementerID, accepted, time.Now().UTC())
+}
+
+func (s Service) ImplementerInstallations(ctx context.Context, implementerID int64) ([]domain.Installation, error) {
+	return s.Installations.InstallationsByImplementer(ctx, implementerID)
 }

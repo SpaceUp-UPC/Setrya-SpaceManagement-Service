@@ -11,6 +11,7 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 
 	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/application"
+	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/infrastructure/iam"
 	mysqlrepo "github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/infrastructure/mysql"
 	"github.com/SpaceUp-UPC/Setrya-SpaceManagement-Service/internal/interfaces/rest"
 )
@@ -36,12 +37,28 @@ func main() {
 	}
 
 	repository := mysqlrepo.Repository{DB: db}
-	app := application.Service{Spaces: repository, DevicesRepo: repository, ReviewsRepo: repository}
+	app := application.Service{
+		Spaces:        repository,
+		DevicesRepo:   repository,
+		ReviewsRepo:   repository,
+		Installations: repository,
+	}
+	iamClient := iam.Client{
+		BaseURL: os.Getenv("IAM_BASE_URL"),
+		HTTP:    &http.Client{Timeout: 5 * time.Second},
+	}
+	installationHandler := rest.InstallationHandler{App: app, IAM: iamClient}
 	mux := http.NewServeMux()
-	mux.Handle("/api/v1/spaces", rest.Handler{App: app})
-	mux.Handle("/api/v1/spaces/", rest.Handler{App: app})
+	spaceHandler := rest.Handler{App: app, IAM: iamClient}
+	mux.Handle("/api/v1/spaces", spaceHandler)
+	mux.Handle("/api/v1/spaces/", spaceHandler)
 	mux.Handle("/api/v1/projects/", rest.SpaceLookupHandler{App: app})
-	mux.Handle("/api/v1/owners/", rest.OwnerSpacesHandler{App: app})
+	mux.Handle("/api/v1/owners/", rest.OwnerSpacesHandler{App: app, IAM: iamClient})
+	mux.Handle("/api/v1/installation-requests", installationHandler)
+	mux.Handle("/api/v1/installation-requests/", installationHandler)
+	mux.Handle("/api/v1/owners/me/installation-requests", installationHandler)
+	mux.Handle("/api/v1/implementers/me/installation-requests", installationHandler)
+	mux.Handle("/api/v1/implementers/me/installations", installationHandler)
 	mux.HandleFunc("/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
 		data, err := apiFiles.ReadFile("api/openapi.yaml")
@@ -58,7 +75,11 @@ func main() {
 
 	address := os.Getenv("HTTP_ADDR")
 	if address == "" {
-		address = ":8081"
+		port := os.Getenv("PORT")
+		if port == "" {
+			port = "8081"
+		}
+		address = ":" + port
 	}
 	server := &http.Server{
 		Addr:              address,
@@ -68,4 +89,3 @@ func main() {
 	log.Printf("Space Management listening on %s", address)
 	log.Fatal(server.ListenAndServe())
 }
-
