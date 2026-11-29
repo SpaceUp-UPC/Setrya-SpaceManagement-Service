@@ -5,11 +5,11 @@
 *.out
 
 # Local environment and editor files
-.env
 .idea/
-.vscode/
 
 # Local databases and logs
 *.db
 *.sqlite
 *.log
+config.bat
+node_modules
